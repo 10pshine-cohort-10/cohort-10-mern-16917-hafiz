@@ -1,4 +1,4 @@
-import { isToday, parseImportFile, sortNotes, toImportable } from '../src/utils/notes';
+import { ImportLimitError, isToday, parseImportFile, sortNotes, toImportable } from '../src/utils/notes';
 import type { Note } from '../src/types';
 
 const note = (overrides: Partial<Note>): Note => ({
@@ -69,21 +69,51 @@ describe('toImportable', () => {
   });
 });
 
-describe('parseImportFile', () => {
-  test('accepts a wrapped export and a bare array', () => {
-    expect(parseImportFile('{"notes":[{"title":"A"}]}')).toHaveLength(1);
-    expect(parseImportFile('[{"title":"A"},{"title":"B"}]')).toHaveLength(2);
+describe('toImportable entries that are not notes', () => {
+  test('rejects arrays and objects without any note field', () => {
+    expect(toImportable([])).toBeNull();
+    expect(toImportable({})).toBeNull();
+    expect(toImportable({ other: 1 })).toBeNull();
   });
 
-  test('rejects invalid JSON, missing arrays and empty lists', () => {
+  test('accepts an object with at least one supported field', () => {
+    expect(toImportable({ isPinned: true })).toEqual({ title: 'Untitled', content: '', color: 'default', isPinned: true });
+    expect(toImportable({ content: '<p>x</p>' })?.content).toBe('<p>x</p>');
+  });
+});
+
+describe('parseImportFile', () => {
+  test('accepts a wrapped export and a bare array', () => {
+    expect(parseImportFile('{"notes":[{"title":"A"}]}').notes).toHaveLength(1);
+    expect(parseImportFile('[{"title":"A"},{"title":"B"}]').notes).toHaveLength(2);
+  });
+
+  test('reports how many entries were not notes', () => {
+    const result = parseImportFile('[{"title":"A"},{},[],{"other":1}]');
+    expect(result.notes).toHaveLength(1);
+    expect(result.skipped).toBe(3);
+  });
+
+  test('rejects invalid JSON, missing arrays and files without any note', () => {
     expect(() => parseImportFile('not json')).toThrow(SyntaxError);
     expect(() => parseImportFile('{"foo":1}')).toThrow(SyntaxError);
     expect(() => parseImportFile('{"notes":[]}')).toThrow(SyntaxError);
+    expect(() => parseImportFile('{"notes":[{},[]]}')).toThrow(SyntaxError);
     expect(() => parseImportFile('null')).toThrow(SyntaxError);
   });
 
-  test('limits the number of imported notes', () => {
-    const many = JSON.stringify({ notes: Array.from({ length: 600 }, (_, i) => ({ title: `n${i}` })) });
-    expect(parseImportFile(many)).toHaveLength(500);
+  test('imports exactly 500 notes', () => {
+    const file = JSON.stringify({ notes: Array.from({ length: 500 }, (_, i) => ({ title: `n${i}` })) });
+    expect(parseImportFile(file).notes).toHaveLength(500);
+  });
+
+  test('refuses more than 500 notes instead of silently dropping the rest', () => {
+    const file = JSON.stringify({ notes: Array.from({ length: 501 }, (_, i) => ({ title: `n${i}` })) });
+    expect(() => parseImportFile(file)).toThrow(ImportLimitError);
+    try {
+      parseImportFile(file);
+    } catch (error) {
+      expect((error as ImportLimitError).count).toBe(501);
+    }
   });
 });

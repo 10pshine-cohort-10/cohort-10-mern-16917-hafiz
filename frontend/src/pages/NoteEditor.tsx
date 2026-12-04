@@ -14,9 +14,7 @@ import { TITLE_FORBIDDEN } from '../utils/notes';
 
 const TITLE_ERROR = 'Title cannot contain the characters < or >';
 
-export default function NoteEditor() {
-  const { id } = useParams();
-  const noteId = id ? Number(id) : null;
+function NoteEditorForm({ noteId }: { noteId: number | null }) {
   const navigate = useNavigate();
   const toast = useToast();
 
@@ -61,7 +59,8 @@ export default function NoteEditor() {
   }, [noteId, navigate, toast]);
 
   const handleSave = useCallback(async () => {
-    if (saving) return;
+    // Never save before an existing note has loaded, or the empty editor would overwrite it.
+    if (saving || initialContent === null) return;
     if (titleError) {
       toast.error(titleError);
       return;
@@ -82,7 +81,7 @@ export default function NoteEditor() {
       toast.error(getErrorMessage(error, 'Could not save the note'));
       setSaving(false);
     }
-  }, [saving, titleError, title, content, color, isPinned, noteId, navigate, toast]);
+  }, [saving, initialContent, titleError, title, content, color, isPinned, noteId, navigate, toast]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -228,4 +227,10 @@ export default function NoteEditor() {
       )}
     </div>
   );
+}
+
+/** Remounts the form for every note so no editor, dirty or content state leaks between notes. */
+export default function NoteEditor() {
+  const { id } = useParams();
+  return <NoteEditorForm key={id ?? 'new'} noteId={id ? Number(id) : null} />;
 }

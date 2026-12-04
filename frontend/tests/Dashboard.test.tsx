@@ -94,7 +94,7 @@ describe('Dashboard', () => {
     return screen
       .findByText('Groceries')
       .then(() => userEvent.type(screen.getByLabelText('Search notes'), 'milk'))
-      .then(() => waitFor(() => expect(mocked.list).toHaveBeenLastCalledWith({ search: 'milk', pinned: false })));
+      .then(() => waitFor(() => expect(mocked.list).toHaveBeenCalledWith({ search: 'milk', pinned: false })));
   });
 
   test('filters pinned notes', () => {
@@ -102,7 +102,7 @@ describe('Dashboard', () => {
     return screen
       .findByText('Groceries')
       .then(() => userEvent.click(screen.getByRole('button', { name: 'Pinned' })))
-      .then(() => waitFor(() => expect(mocked.list).toHaveBeenLastCalledWith({ search: '', pinned: true })))
+      .then(() => waitFor(() => expect(mocked.list).toHaveBeenCalledWith({ search: '', pinned: true })))
       .then(() => expect(screen.getByRole('button', { name: 'Pinned' })).toHaveAttribute('aria-pressed', 'true'));
   });
 
@@ -255,5 +255,90 @@ describe('Dashboard', () => {
       view.unmount();
       expect(disconnect).toHaveBeenCalledTimes(1);
     });
+  });
+
+  test('keeps account statistics correct while a filter is active', () => {
+    let stillPinned = true;
+    mocked.list.mockImplementation((params) => {
+      const all = [makeNote({ id: 1, isPinned: stillPinned })];
+      return Promise.resolve(params?.pinned ? all.filter((n) => n.isPinned) : all);
+    });
+    mocked.update.mockImplementation(() => {
+      stillPinned = false;
+      return Promise.resolve(makeNote({ isPinned: false }));
+    });
+    renderDashboard();
+    const pinnedStat = () => within(screen.getByLabelText('Note statistics')).getByText('Pinned').parentElement;
+
+    return screen
+      .findByText('Groceries')
+      .then(() => userEvent.click(screen.getByRole('button', { name: 'Pinned' })))
+      .then(() => waitFor(() => expect(pinnedStat()).toHaveTextContent('1')))
+      .then(() => userEvent.click(screen.getByRole('button', { name: /unpin note/i })))
+      .then(() => screen.findByText('No matching notes'))
+      .then(() => waitFor(() => expect(pinnedStat()).toHaveTextContent('0')));
+  });
+
+  test('a slow mutation reloads with the filter that is active when it finishes', () => {
+    let finishUpdate: (note: Note) => void = () => undefined;
+    mocked.update.mockReturnValue(
+      new Promise<Note>((resolve) => {
+        finishUpdate = resolve;
+      }),
+    );
+    renderDashboard();
+    const lastFilteredCall = () => mocked.list.mock.calls.filter(([params]) => params !== undefined).at(-1)?.[0];
+
+    return screen
+      .findByText('Groceries')
+      .then(() => userEvent.click(screen.getByRole('button', { name: /pin note/i })))
+      .then(() => userEvent.click(screen.getByRole('button', { name: 'Pinned' })))
+      .then(() => waitFor(() => expect(lastFilteredCall()).toEqual({ search: '', pinned: true })))
+      .then(() => {
+        finishUpdate(makeNote({ isPinned: true }));
+        return waitFor(() => expect(mocked.update).toHaveBeenCalledTimes(1));
+      })
+      .then(() => screen.findByText(/note pinned/i))
+      .then(() => expect(lastFilteredCall()).toEqual({ search: '', pinned: true }));
+  });
+
+  test('reloads the notes after the live connection comes back', () => {
+    localStorage.setItem(TOKEN_KEY, 'tok');
+    renderDashboard();
+    return screen
+      .findByText('Groceries')
+      .then(() => {
+        const handlers = mockedConnect.mock.calls[0][1] as RealtimeHandlers;
+        const before = mocked.list.mock.calls.length;
+        act(() => handlers.onStatus?.(false));
+        expect(mocked.list.mock.calls.length).toBe(before);
+        act(() => handlers.onStatus?.(true));
+        return waitFor(() => expect(mocked.list.mock.calls.length).toBeGreaterThan(before));
+      });
+  });
+
+  test('refuses a file with more than 500 notes and says why', () => {
+    renderDashboard();
+    const notes = Array.from({ length: 501 }, (_, i) => ({ title: `n${i}` }));
+    const file = new File([JSON.stringify({ notes })], 'big.json', { type: 'application/json' });
+    return screen
+      .findByText('Groceries')
+      .then(() => userEvent.upload(screen.getByTestId('import-input'), file))
+      .then(() => screen.findByText(/has 501 notes.*up to 500/i))
+      .then((toast) => {
+        expect(toast).toBeInTheDocument();
+        expect(mocked.importMany).not.toHaveBeenCalled();
+      });
+  });
+
+  test('tells the user when entries of an import file were skipped', () => {
+    mocked.importMany.mockResolvedValue(1);
+    renderDashboard();
+    const file = new File([JSON.stringify([{ title: 'Real' }, { other: 1 }])], 'mixed.json', { type: 'application/json' });
+    return screen
+      .findByText('Groceries')
+      .then(() => userEvent.upload(screen.getByTestId('import-input'), file))
+      .then(() => screen.findByText(/imported 1 note.*1 entry was not notes/i))
+      .then((toast) => expect(toast).toBeInTheDocument());
   });
 });

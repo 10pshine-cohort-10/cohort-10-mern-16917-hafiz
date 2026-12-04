@@ -14,7 +14,7 @@ import { readToken } from '../services/tokenStorage';
 import noteService from '../services/noteService';
 import type { Note } from '../types';
 import { greeting } from '../utils/format';
-import { MAX_IMPORT_BYTES, SORT_OPTIONS, isToday, parseImportFile, sortNotes } from '../utils/notes';
+import { ImportLimitError, MAX_IMPORT_BYTES, MAX_IMPORT_NOTES, SORT_OPTIONS, isToday, parseImportFile, sortNotes } from '../utils/notes';
 import type { SortKey } from '../utils/notes';
 
 type Filter = 'all' | 'pinned';
@@ -25,12 +25,19 @@ interface Stats {
   today: number;
 }
 
+const computeStats = (notes: Note[]): Stats => ({
+  total: notes.length,
+  pinned: notes.filter((n) => n.isPinned).length,
+  today: notes.filter((n) => isToday(n.updatedAt)).length,
+});
+
 export default function Dashboard() {
   const { user } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
   const fileInput = useRef<HTMLInputElement>(null);
   const latestRequest = useRef(0);
+  const latestStats = useRef(0);
 
   const [notes, setNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(true);
@@ -45,6 +52,18 @@ export default function Dashboard() {
   const query = debouncedSearch.trim();
   const unfiltered = query === '' && filter === 'all';
 
+  // Account-wide statistics never come from filtered results, so they are fetched on their own.
+  const refreshStats = useCallback((): Promise<void> => {
+    latestStats.current += 1;
+    const requestId = latestStats.current;
+    return noteService
+      .list()
+      .then((all) => {
+        if (requestId === latestStats.current) setStats(computeStats(all));
+      })
+      .catch(() => undefined); // the statistics are secondary, the list already reports errors
+  }, []);
+
   const load = useCallback((): Promise<void> => {
     latestRequest.current += 1;
     const requestId = latestRequest.current;
@@ -56,11 +75,10 @@ export default function Dashboard() {
         if (!isCurrent()) return; // a newer search is already running, ignore this answer
         setNotes(data);
         if (unfiltered) {
-          setStats({
-            total: data.length,
-            pinned: data.filter((n) => n.isPinned).length,
-            today: data.filter((n) => isToday(n.updatedAt)).length,
-          });
+          latestStats.current += 1; // the list is the whole account, so drop any older statistics request
+          setStats(computeStats(data));
+        } else {
+          void refreshStats();
         }
       })
       .catch((error: unknown) => {
@@ -69,7 +87,7 @@ export default function Dashboard() {
       .finally(() => {
         if (isCurrent()) setLoading(false);
       });
-  }, [query, filter, unfiltered, toast]);
+  }, [query, filter, unfiltered, toast, refreshStats]);
 
   useEffect(() => {
     void load();
@@ -85,14 +103,21 @@ export default function Dashboard() {
   useEffect(() => {
     const token = readToken();
     if (!token) return;
-    return connectRealtime(token, { onChange: () => void loadRef.current(), onStatus: setLive });
+    return connectRealtime(token, {
+      onChange: () => void loadRef.current(),
+      onStatus: (connected) => {
+        setLive(connected);
+        // Socket.IO does not replay events missed while offline, so catch up after every (re)connect.
+        if (connected) void loadRef.current();
+      },
+    });
   }, []);
 
   const handleTogglePin = async (note: Note) => {
     try {
       await noteService.update(note.id, { isPinned: !note.isPinned });
       toast.success(note.isPinned ? 'Note unpinned' : 'Note pinned');
-      await load();
+      await loadRef.current();
     } catch (error) {
       toast.error(getErrorMessage(error));
     }
@@ -105,7 +130,7 @@ export default function Dashboard() {
       await noteService.remove(noteToDelete.id);
       toast.success('Note deleted');
       setNoteToDelete(null);
-      await load();
+      await loadRef.current();
     } catch (error) {
       toast.error(getErrorMessage(error));
     } finally {
@@ -138,12 +163,19 @@ export default function Dashboard() {
       return;
     }
     try {
-      const items = parseImportFile(await file.text());
+      const { notes: items, skipped } = parseImportFile(await file.text());
       const count = await noteService.importMany(items);
-      toast.success(`Imported ${count} ${count === 1 ? 'note' : 'notes'}`);
-      await load();
+      const left = skipped > 0 ? ` (${skipped} ${skipped === 1 ? 'entry was' : 'entries were'} not notes and skipped)` : '';
+      toast.success(`Imported ${count} ${count === 1 ? 'note' : 'notes'}${left}`);
+      await loadRef.current();
     } catch (error) {
-      toast.error(error instanceof SyntaxError ? 'That file is not a valid notes export' : getErrorMessage(error, 'Import failed'));
+      if (error instanceof ImportLimitError) {
+        toast.error(`That file has ${error.count} notes. You can import up to ${MAX_IMPORT_NOTES} at a time.`);
+      } else if (error instanceof SyntaxError) {
+        toast.error('That file is not a valid notes export');
+      } else {
+        toast.error(getErrorMessage(error, 'Import failed'));
+      }
     }
   };
 

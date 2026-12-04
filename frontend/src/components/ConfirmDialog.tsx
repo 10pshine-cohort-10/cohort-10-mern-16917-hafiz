@@ -22,6 +22,11 @@ export function ConfirmDialog({ title, message, confirmLabel = 'Delete', busy = 
     return () => previouslyFocused?.focus();
   }, []);
 
+  // When busy disables every button, park focus on the dialog itself so it cannot escape.
+  useEffect(() => {
+    if (busy) dialogRef.current?.focus();
+  }, [busy]);
+
   // Escape closes the dialog and Tab cycles inside it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -31,7 +36,11 @@ export function ConfirmDialog({ title, message, confirmLabel = 'Delete', busy = 
       }
       if (e.key !== 'Tab') return;
       const focusable = dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled)');
-      if (!focusable || focusable.length === 0) return;
+      if (!focusable || focusable.length === 0) {
+        e.preventDefault();
+        dialogRef.current?.focus();
+        return;
+      }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       if (e.shiftKey && document.activeElement === first) {
@@ -55,6 +64,7 @@ export function ConfirmDialog({ title, message, confirmLabel = 'Delete', busy = 
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={messageId}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
         <h3 id={titleId}>{title}</h3>

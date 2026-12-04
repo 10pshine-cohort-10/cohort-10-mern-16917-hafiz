@@ -179,8 +179,8 @@ Deleting a user removes all of their notes. Emails are unique and stored in lowe
 ## Testing
 
 ```bash
-cd backend && npm test      # 86 tests
-cd frontend && npm test     # 113 tests
+(cd backend && npm test)     # 86 tests
+(cd frontend && npm test)    # 113 tests
 ```
 
 Backend tests cover controllers, services, repositories (data access layer), validators, sanitisers, routes, error handling and the Socket.IO server. Frontend tests cover the authentication context, route guards, forms, dashboard, editor, profile, dialogs, services and helpers.

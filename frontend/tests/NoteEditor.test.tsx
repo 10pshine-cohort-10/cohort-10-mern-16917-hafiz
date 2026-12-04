@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ToastProvider } from '../src/context/ToastContext';
 import NoteEditor from '../src/pages/NoteEditor';
 import noteService from '../src/services/noteService';
@@ -10,7 +10,7 @@ jest.mock('../src/services/noteService');
 
 // TipTap needs a real browser layout engine, so the rich-text component is replaced by a plain textarea.
 jest.mock('../src/components/RichTextEditor', () => {
-  const React = jest.requireActual('react');
+  const React = jest.requireActual<typeof import('react')>('react');
   return {
     RichTextEditor: ({ initialContent, onChange }: { initialContent: string; onChange: (html: string, text: string) => void }) => {
       React.useEffect(() => {
@@ -165,5 +165,54 @@ describe('NoteEditor', () => {
     return userEvent
       .type(screen.getByLabelText('Note content'), 'one two three')
       .then(() => expect(screen.getByText(/3 words/i)).toBeInTheDocument());
+  });
+
+  test('Ctrl+S does nothing until an existing note has loaded', () => {
+    let finishLoad: (note: Note) => void = () => undefined;
+    mocked.get.mockReturnValue(
+      new Promise<Note>((resolve) => {
+        finishLoad = resolve;
+      }),
+    );
+    renderEditor('/notes/5');
+    return userEvent
+      .keyboard('{Control>}s{/Control}')
+      .then(() => {
+        expect(mocked.update).not.toHaveBeenCalled();
+        expect(mocked.create).not.toHaveBeenCalled();
+        finishLoad(existing);
+        return screen.findByDisplayValue('Existing');
+      })
+      .then(() => userEvent.keyboard('{Control>}s{/Control}'))
+      .then(() => waitFor(() => expect(mocked.update).toHaveBeenCalledTimes(1)));
+  });
+
+  test('opening another note replaces the editor content instead of keeping the old body', () => {
+    const second: Note = { ...existing, id: 6, title: 'Second', content: '<p>Second body</p>', color: 'blue', isPinned: false };
+    mocked.get.mockImplementation((noteId) => Promise.resolve(noteId === 6 ? second : existing));
+    render(
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/notes/5']}>
+          <Link to="/notes/6">next note</Link>
+          <Routes>
+            <Route path="/" element={<p>Dashboard page</p>} />
+            <Route path="/notes/:id" element={<NoteEditor />} />
+          </Routes>
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+    return screen
+      .findByDisplayValue('<p>Old</p>')
+      .then(() => userEvent.click(screen.getByRole('link', { name: /next note/i })))
+      .then(() => screen.findByDisplayValue('<p>Second body</p>'))
+      .then(() => {
+        expect(screen.getByLabelText('Note title')).toHaveValue('Second');
+        expect(screen.queryByDisplayValue('<p>Old</p>')).not.toBeInTheDocument();
+        return save();
+      })
+      .then(() => waitFor(() => expect(mocked.update).toHaveBeenCalledTimes(1)))
+      .then(() => {
+        expect(mocked.update).toHaveBeenCalledWith(6, { title: 'Second', content: '<p>Second body</p>', color: 'blue', isPinned: false });
+      });
   });
 });
