@@ -2,6 +2,7 @@ import logger from '../config/logger';
 import AppError from '../utils/AppError';
 import { handleServiceError } from '../utils/handleServiceError';
 import { sanitizeContent, sanitizeTitle } from '../utils/sanitize';
+import { notifyNotesChanged } from '../realtime/socket';
 import noteRepository, { NoteData, NoteFilters } from '../repositories/noteRepository';
 import Note, { NoteColor } from '../models/Note';
 
@@ -67,6 +68,7 @@ const create = async (userId: number, data: NoteData): Promise<NoteDto> => {
   try {
     const note = await noteRepository.create(userId, clean(data));
     logger.info({ userId, noteId: note.id }, 'Note created');
+    notifyNotesChanged(userId, { type: 'created', noteId: note.id });
     return toDto(note);
   } catch (error) {
     return handleServiceError(error, 'notes.create');
@@ -78,6 +80,7 @@ const update = async (id: number, userId: number, data: Partial<NoteData>): Prom
     const note = await findOwned(id, userId);
     const updated = await noteRepository.update(note, clean(data));
     logger.info({ userId, noteId: id }, 'Note updated');
+    notifyNotesChanged(userId, { type: 'updated', noteId: id });
     return toDto(updated);
   } catch (error) {
     return handleServiceError(error, 'notes.update');
@@ -89,6 +92,7 @@ const remove = async (id: number, userId: number): Promise<void> => {
     const note = await findOwned(id, userId);
     await noteRepository.remove(note);
     logger.info({ userId, noteId: id }, 'Note deleted');
+    notifyNotesChanged(userId, { type: 'deleted', noteId: id });
   } catch (error) {
     return handleServiceError(error, 'notes.remove');
   }
@@ -107,6 +111,7 @@ const importMany = async (userId: number, items: NoteData[]): Promise<number> =>
   try {
     const created = await noteRepository.bulkCreate(userId, items.map((item) => clean(item)));
     logger.info({ userId, count: created.length }, 'Notes imported');
+    notifyNotesChanged(userId, { type: 'imported' });
     return created.length;
   } catch (error) {
     return handleServiceError(error, 'notes.import');
