@@ -23,8 +23,14 @@ export function ConfirmDialog({ title, message, confirmLabel = 'Delete', busy = 
   }, []);
 
   // When busy disables every button, park focus on the dialog itself so it cannot escape.
+  // While busy every button is disabled, so park focus on the dialog itself so it cannot escape.
+  // When busy ends (for example after a failed delete) hand focus back to the safe action.
   useEffect(() => {
-    if (busy) dialogRef.current?.focus();
+    if (busy) {
+      dialogRef.current?.focus();
+    } else if (document.activeElement === dialogRef.current) {
+      cancelRef.current?.focus();
+    }
   }, [busy]);
 
   // Escape closes the dialog and Tab cycles inside it.

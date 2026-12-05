@@ -59,4 +59,25 @@ describe('ConfirmDialog', () => {
     view.rerender(<ConfirmDialog title="Delete this note?" message="m" busy onConfirm={jest.fn()} onCancel={jest.fn()} />);
     expect(screen.getByRole('dialog')).toHaveFocus();
   });
+
+  test('returns focus to the buttons when busy ends so Shift+Tab stays inside the dialog', () => {
+    const view = render(<ConfirmDialog title="Delete this note?" message="m" busy onConfirm={jest.fn()} onCancel={jest.fn()} />);
+    expect(screen.getByRole('dialog')).toHaveFocus();
+
+    view.rerender(<ConfirmDialog title="Delete this note?" message="m" onConfirm={jest.fn()} onCancel={jest.fn()} />);
+    expect(screen.getByRole('button', { name: /cancel/i })).toHaveFocus();
+
+    return userEvent.tab({ shift: true }).then(() => {
+      expect(screen.getByRole('button', { name: /^delete$/i })).toHaveFocus();
+    });
+  });
+
+  test('does not steal focus from a button when busy stays false', () => {
+    const view = render(<ConfirmDialog title="Delete this note?" message="m" onConfirm={jest.fn()} onCancel={jest.fn()} />);
+    return userEvent.tab().then(() => {
+      expect(screen.getByRole('button', { name: /^delete$/i })).toHaveFocus();
+      view.rerender(<ConfirmDialog title="Delete this note?" message="other" onConfirm={jest.fn()} onCancel={jest.fn()} />);
+      expect(screen.getByRole('button', { name: /^delete$/i })).toHaveFocus();
+    });
+  });
 });
