@@ -22,4 +22,5 @@ module.exports = {
   },
   moduleNameMapper: { '\\.(css)$': '<rootDir>/tests/styleMock.cjs' },
   collectCoverageFrom: ['src/**/*.{ts,tsx}', '!src/main.tsx'],
+  coverageReporters: ['text-summary', 'lcov'],
 };

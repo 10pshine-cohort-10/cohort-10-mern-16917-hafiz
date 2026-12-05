@@ -26,12 +26,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Bumped on every login or logout so a slow session check can never overwrite a newer state.
   const sessionVersion = useRef(0);
 
-  const logout = useCallback(() => {
+  const clearSession = useCallback(() => {
     sessionVersion.current += 1;
     clearToken();
     setUser(null);
     setUnavailable(false);
   }, []);
+
+  /** User-initiated logout: tell the server (best effort) and always end the local session. */
+  const logout = useCallback(() => {
+    const token = readToken();
+    clearSession();
+    if (token) {
+      authService.logout(token).catch(() => undefined);
+    }
+  }, [clearSession]);
 
   const accept = useCallback((result: AuthResult) => {
     sessionVersion.current += 1;
@@ -61,19 +70,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch((error: unknown) => {
         if (version !== sessionVersion.current) return;
         if (isSessionRejected(error)) {
-          logout();
+          clearSession();
         } else {
           // Timeouts and 5xx responses do not prove the token is bad, so keep it and offer a retry.
           setUnavailable(true);
         }
       })
       .finally(() => setLoading(false));
-  }, [logout, attempt]);
+  }, [clearSession, attempt]);
 
   useEffect(() => {
-    window.addEventListener(AUTH_EXPIRED_EVENT, logout);
-    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, logout);
-  }, [logout]);
+    window.addEventListener(AUTH_EXPIRED_EVENT, clearSession);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, clearSession);
+  }, [clearSession]);
 
   const login = useCallback(
     (email: string, password: string): Promise<void> => authService.login(email, password).then(accept),
