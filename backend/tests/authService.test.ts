@@ -68,6 +68,12 @@ describe('authService', () => {
     });
   });
 
+  describe('logout', () => {
+    it('records the activity without failing', () => {
+      expect(() => authService.logout(1)).to.not.throw();
+    });
+  });
+
   describe('getProfile', () => {
     it('returns the safe user', () =>
       fakeUser().then((user) => {

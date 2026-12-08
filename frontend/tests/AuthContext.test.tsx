@@ -1,6 +1,6 @@
 import { AxiosError } from 'axios';
 import type { AxiosResponse } from 'axios';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import authService from '../src/services/authService';
@@ -46,6 +46,7 @@ describe('AuthProvider', () => {
     localStorage.clear();
     jest.restoreAllMocks();
     jest.resetAllMocks();
+    mocked.logout.mockResolvedValue(undefined);
   });
 
   test('starts anonymous when there is no saved token', () => {
@@ -128,6 +129,46 @@ describe('AuthProvider', () => {
       })
       .then(() => waitFor(() => expect(screen.getByText('anonymous')).toBeInTheDocument()))
       .then(() => expect(localStorage.getItem(TOKEN_KEY)).toBeNull());
+  });
+
+  test('logout tells the server which session ended', () => {
+    mocked.login.mockResolvedValue({ user, token: 'new-token' });
+    renderProbe();
+    return userEvent
+      .click(screen.getByRole('button', { name: /sign in/i }))
+      .then(() => screen.findByText('hello Hafiz'))
+      .then(() => userEvent.click(screen.getByRole('button', { name: /sign out/i })))
+      .then(() => expect(mocked.logout).toHaveBeenCalledWith('new-token'));
+  });
+
+  test('logout still ends the session when the server cannot be reached', () => {
+    mocked.login.mockResolvedValue({ user, token: 'new-token' });
+    mocked.logout.mockRejectedValue(new Error('offline'));
+    renderProbe();
+    return userEvent
+      .click(screen.getByRole('button', { name: /sign in/i }))
+      .then(() => screen.findByText('hello Hafiz'))
+      .then(() => userEvent.click(screen.getByRole('button', { name: /sign out/i })))
+      .then(() => screen.findByText('anonymous'))
+      .then((el) => expect(el).toBeInTheDocument());
+  });
+
+  test('an expired session is cleared locally without calling the server again', () => {
+    localStorage.setItem(TOKEN_KEY, 'old-token');
+    mocked.me.mockResolvedValue(user);
+    renderProbe();
+    return screen
+      .findByText('hello Hafiz')
+      .then(() => {
+        act(() => {
+          window.dispatchEvent(new Event('notes:auth-expired'));
+        });
+        return screen.findByText('anonymous');
+      })
+      .then(() => {
+        expect(mocked.logout).not.toHaveBeenCalled();
+        expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
+      });
   });
 
   test('keeps working when storage reads throw', () => {

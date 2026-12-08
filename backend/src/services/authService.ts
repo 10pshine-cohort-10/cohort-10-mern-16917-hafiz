@@ -85,6 +85,11 @@ const getProfile = async (userId: number): Promise<SafeUser> => {
   }
 };
 
-const authService = { signup, login, getProfile };
+/** JWTs are stateless, so logging out is a client action; the server records the activity. */
+const logout = (userId: number): void => {
+  logger.info({ userId }, 'User logged out');
+};
+
+const authService = { signup, login, getProfile, logout };
 
 export default authService;

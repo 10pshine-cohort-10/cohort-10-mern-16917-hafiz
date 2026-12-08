@@ -25,6 +25,22 @@ describe('Auth routes', () => {
         expect(res.status).to.equal(400);
       }));
 
+  it('POST /api/auth/logout requires authentication', () =>
+    request(app)
+      .post('/api/auth/logout')
+      .then((res) => {
+        expect(res.status).to.equal(401);
+      }));
+
+  it('POST /api/auth/logout confirms for a signed-in user', () =>
+    request(app)
+      .post('/api/auth/logout')
+      .set(auth)
+      .then((res) => {
+        expect(res.status).to.equal(200);
+        expect(res.body.message).to.equal('Logged out');
+      }));
+
   it('GET /api/auth/me returns 401 without a token', () =>
     request(app)
       .get('/api/auth/me')

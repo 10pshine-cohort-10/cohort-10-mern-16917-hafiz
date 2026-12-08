@@ -16,6 +16,10 @@ const me = async (): Promise<User> => {
   return data.data.user;
 };
 
-const authService = { login, signup, me };
+/** Best-effort notification so the server can log the activity. The token is passed explicitly because it is cleared right after. */
+const logout = (token: string): Promise<void> =>
+  api.post('/auth/logout', null, { headers: { Authorization: `Bearer ${token}` } }).then(() => undefined);
+
+const authService = { login, signup, me, logout };
 
 export default authService;

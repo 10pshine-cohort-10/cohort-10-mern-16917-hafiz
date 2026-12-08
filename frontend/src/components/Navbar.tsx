@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { initials } from '../utils/format';
 import { Icon } from './Icon';
@@ -17,12 +17,15 @@ export function Navbar() {
           <span>Notely</span>
         </Link>
         <nav className="nav-actions">
+          <NavLink to="/" end className="nav-link">
+            Notes
+          </NavLink>
           <ThemeToggle />
           {user && (
             <>
-              <span className="avatar avatar-sm" title={user.name}>
-                {initials(user.name)}
-              </span>
+              <NavLink to="/profile" className="avatar-link" aria-label="Profile" title={user.name}>
+                <span className="avatar avatar-sm">{initials(user.name)}</span>
+              </NavLink>
               <button type="button" className="icon-btn" onClick={logout} aria-label="Log out" title="Log out">
                 <Icon name="logout" />
               </button>

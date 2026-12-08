@@ -7,17 +7,21 @@ GET {{baseUrl}}/health
 POST {{baseUrl}}/auth/signup
 Content-Type: application/json
 
-{ "name": "Hafiz", "email": "thehmfpk@gmail.com", "password": "hmf12345" }
+{ "name": "Hafiz", "email": "hafiz@example.com", "password": "Password123" }
 
 ### Login
 # @name login
 POST {{baseUrl}}/auth/login
 Content-Type: application/json
 
-{ "email": "thehmfpk@gmail.com", "password": "hmf12345" }
+{ "email": "hafiz@example.com", "password": "Password123" }
 
 ### Profile
 GET {{baseUrl}}/auth/me
+Authorization: Bearer {{login.response.body.data.token}}
+
+### Logout (records the activity in the server log)
+POST {{baseUrl}}/auth/logout
 Authorization: Bearer {{login.response.body.data.token}}
 
 ### Create note

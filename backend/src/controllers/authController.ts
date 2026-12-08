@@ -50,3 +50,12 @@ export const me = async (req: AuthRequest, res: Response, next: NextFunction): P
     next(error);
   }
 };
+
+export const logout = (req: AuthRequest, res: Response, next: NextFunction): void => {
+  try {
+    authService.logout(getUserId(req));
+    res.json({ success: true, message: 'Logged out' });
+  } catch (error) {
+    next(error);
+  }
+};

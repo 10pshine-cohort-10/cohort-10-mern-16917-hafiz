@@ -16,7 +16,7 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error: unknown) => {
-    const isLoginCall = axios.isAxiosError(error) && /\/auth\/(login|signup)/.test(error.config?.url ?? '');
+    const isLoginCall = axios.isAxiosError(error) && /\/auth\/(login|signup|logout)/.test(error.config?.url ?? '');
     if (axios.isAxiosError(error) && error.response?.status === 401 && !isLoginCall) {
       window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
     }
